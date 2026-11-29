@@ -19,6 +19,8 @@
 		"typescript": "^5.9.3"
 	},
 	"dependencies": {
+		"@codemirror/state": "6.7.6",
+		"@codemirror/view": "6.43.13",
 		"@popperjs/core": "^2.11.8"
 	}
 }

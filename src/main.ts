@@ -331,7 +331,7 @@ export default class Obligator extends Plugin {
 			// ------------------------------------------------------------
 			// {{ date }} macro
 			// ------------------------------------------------------------
-			template_contents = template_contents.replace(/{{\s*date:?(.*?)\s*}}/g, (_, format) => {
+			template_contents = template_contents.replace(/{{\s*date:?(.*?)\s*}}/g, (_match: string, format: string) => {
 				if (format) {
 					return NOW.format(format);
 				} else {
@@ -343,7 +343,7 @@ export default class Obligator extends Plugin {
 			// ------------------------------------------------------------
 			// {{ time }} macro
 			// ------------------------------------------------------------
-			template_contents = template_contents.replace(/{{\s*time:?(.*?)\s*}}/g, (_, format) => {
+			template_contents = template_contents.replace(/{{\s*time:?(.*?)\s*}}/g, (_match: string, format: string) => {
 				if (format) {
 					return NOW.format(format);
 				} else {
@@ -534,7 +534,7 @@ export default class Obligator extends Plugin {
 					// Archival may have been skipped because the target exists;
 					// the old Yesterday.md still has to make room for Today.md.
 					if (this.app.vault.getAbstractFileByPath(YESTERDAY_PATH) instanceof TFile) {
-						await this.app.vault.delete(yesterday_abstract);
+						await this.app.fileManager.trashFile(yesterday_abstract);
 					}
 				}
 				await this.app.fileManager.renameFile(pending_yesterday_rollover, YESTERDAY_PATH);
@@ -838,7 +838,7 @@ export default class Obligator extends Plugin {
 			}
 			await this.app.fileManager.renameFile(file, archive_note_path);
 			return true;
-		} catch (error) {
+		} catch {
 			new Notice(`A file called ${archive_note_path} already exists, archival skipped.`);
 			return false;
 		}
@@ -1031,7 +1031,7 @@ class ObligatorSettingTab extends PluginSettingTab {
 			for (const heading of headings) {
 				this._headingOptions[heading] = heading;
 			}
-		} catch (e) {
+		} catch {
 			this._headingOptions = {};
 		}
 		if (typeof this.update === "function") this.update();
@@ -1040,7 +1040,7 @@ class ObligatorSettingTab extends PluginSettingTab {
 	async setControlValue(key: string, value: unknown): Promise<void> {
 		const settings = this.plugin.settings as unknown as Record<string, unknown>;
 		if (key === "initial" || key === "terminal") {
-			settings[key] = (value as string) || "";
+			settings[key] = value || "";
 		} else {
 			settings[key] = value;
 		}

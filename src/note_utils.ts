@@ -12,10 +12,12 @@ export const CHECKEDBOX_REGEX = /^\s*-\s+\[[xX]\].*$/m;
 export const OBLIGATION_REGEX = /^\s*{{\s*(obligate|every)(?:\s+([^}]+?))?\s*}}\s*$/;
 
 // Habit streak support: any checkbox line containing the !STREAK tag.
-// The look-behind keeps the tag out of words and away from other exclamation
-// marks, matching how due tokens are parsed.
-export const HABIT_TAG_REGEX = /(?<![\w!])!streak\b/i;
-export const HABIT_TAG_REGEX_GLOBAL = /(?<![\w!])!streak\b/gi;
+// A capturing prefix keeps the tag out of words and away from other
+// exclamation marks, matching how due tokens are parsed. It replaces a
+// look-behind, which is unsupported on iOS before 16.4.
+const HABIT_TAG_SOURCE = '(^|[^\\w!])!streak\\b';
+export const HABIT_TAG_REGEX = new RegExp(HABIT_TAG_SOURCE, 'i');
+export const HABIT_TAG_REGEX_GLOBAL = new RegExp(HABIT_TAG_SOURCE, 'gi');
 
 // Task lines in any of the bullet styles Obsidian accepts. Group 1 is the
 // "- [", "  * [" style prefix and group 2 is the state character.
@@ -35,7 +37,8 @@ export function is_checked_line(line: string): boolean {
 export function habit_name(line: string): string {
 	return line
 		.replace(/^\s*[-*+]\s+\[.\]\s*/, "")
-		.replace(HABIT_TAG_REGEX_GLOBAL, " ")
+		// Keep the captured prefix; only the tag itself becomes a space.
+		.replace(HABIT_TAG_REGEX_GLOBAL, (_match, prefix: string) => prefix + " ")
 		.replace(/![^\s]+/g, " ")
 		.replace(/#[^\s]+/g, " ")
 		.replace(/\s+/g, " ")
@@ -287,7 +290,7 @@ export function filter_structure(
 							return false;
 						});
 						if (non_empty.length === 0) {
-							delete structure.children[i];
+							structure.children[i] = undefined;
 							structure.total = structure.total - child.children.length;
 						}
 					}
@@ -301,7 +304,7 @@ export function filter_structure(
 						}
 						return false;
 					}).length === 0) {
-						delete structure.children[i];
+						structure.children[i] = undefined;
 						structure.total = structure.total - (1 + child.children.length);
 					}
 				}
@@ -447,11 +450,11 @@ export function should_trigger_obligation(obligation_string: string, test_date: 
 			const parts = args.split(/\s+/);
 			// Check if it's a day name
 			const lowerArgs = args.toLowerCase();
-			if (DAY_MAP.hasOwnProperty(lowerArgs)) {
+			if (Object.prototype.hasOwnProperty.call(DAY_MAP, lowerArgs)) {
 				day_weeks = [DAY_MAP[lowerArgs]];
 				day_months = [NaN];
 				month_years = [NaN];
-			} else if (MONTH_MAP.hasOwnProperty(lowerArgs)) {
+			} else if (Object.prototype.hasOwnProperty.call(MONTH_MAP, lowerArgs)) {
 				day_months = [1];
 				month_years = [MONTH_MAP[lowerArgs]];
 				day_weeks = [NaN];
@@ -523,8 +526,8 @@ export function should_trigger_obligation(obligation_string: string, test_date: 
 					}
 				} else if (p2 === 'week') {
 					if (p1.includes('/')) {
-						// every 2/2 week
-						const [start, step] = p1.split('/');
+						// every 2/2 week - the slash form has the same effect as
+						// the plain week forms below, so no values are parsed.
 						day_weeks = [1];
 						day_months = [NaN];
 						month_years = [NaN];

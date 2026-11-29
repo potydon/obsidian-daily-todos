@@ -23,22 +23,53 @@ const ACTIVE_VIEWS = new Set<EditorView>();
 const REFRESH_EFFECT = StateEffect.define<null>();
 
 // Lucide icons, used when Obsidian's setIcon is unavailable. The date pill gets
-// a calendar-clock, the time pill a plain clock.
-const ICON_SVG: Record<PillIcon, string> = {
-	'clock': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon lucide-clock"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
-	'calendar-clock': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon lucide-calendar-clock"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.25V14"/><circle cx="16" cy="16" r="6"/></svg>'
+// a calendar-clock, the time pill a plain clock. They are built as SVG nodes
+// instead of parsing an innerHTML string.
+interface IconShape {
+	tag: 'circle' | 'path' | 'polyline';
+	attrs: Record<string, string | number>;
+}
+
+const ICON_SHAPES: Record<PillIcon, IconShape[]> = {
+	'clock': [
+		{ tag: 'circle', attrs: { cx: 12, cy: 12, r: 10 } },
+		{ tag: 'polyline', attrs: { points: '12 6 12 12 16 14' } }
+	],
+	'calendar-clock': [
+		{ tag: 'path', attrs: { d: 'M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5' } },
+		{ tag: 'path', attrs: { d: 'M16 2v4' } },
+		{ tag: 'path', attrs: { d: 'M8 2v4' } },
+		{ tag: 'path', attrs: { d: 'M3 10h5' } },
+		{ tag: 'path', attrs: { d: 'M17.5 17.5 16 16.25V14' } },
+		{ tag: 'circle', attrs: { cx: 16, cy: 16, r: 6 } }
+	]
 };
 
 function render_pill_icon(container: HTMLElement, name: PillIcon): void {
 	if (typeof setIcon === 'function') {
 		try {
 			setIcon(container, name);
-		} catch (e) {
+		} catch {
 			// fallback below
 		}
 	}
-	if (!container.querySelector('svg')) {
-		container.innerHTML = ICON_SVG[name] || '';
+	if (container.querySelector('svg')) return;
+	const svg = container.createSvg('svg', {
+		cls: `svg-icon lucide-${name}`,
+		attr: {
+			xmlns: 'http://www.w3.org/2000/svg',
+			viewBox: '0 0 24 24',
+			width: 24,
+			height: 24,
+			fill: 'none',
+			stroke: 'currentColor',
+			'stroke-width': 2,
+			'stroke-linecap': 'round',
+			'stroke-linejoin': 'round'
+		}
+	});
+	for (const shape of ICON_SHAPES[name]) {
+		svg.createSvg(shape.tag, { attr: shape.attrs });
 	}
 }
 
@@ -179,21 +210,19 @@ function pill_style(plugin: Obligator): DueTextStyle {
 }
 
 function make_due_pill(label: string, tier: PillTier, title: string | null, icon: PillIcon): HTMLElement {
-	const pill = document.createElement('span');
-	pill.className = 'due-pill';
-	pill.setAttribute('data-tier', tier);
-	pill.setAttribute('data-icon', icon);
+	const pill = createEl('span', {
+		cls: 'due-pill',
+		attr: { 'data-tier': tier, 'data-icon': icon }
+	});
 
-	const icon_el = document.createElement('span');
-	icon_el.className = 'due-pill-icon';
-	icon_el.setAttribute('aria-hidden', 'true');
+	const icon_el = pill.createEl('span', {
+		cls: 'due-pill-icon',
+		attr: { 'aria-hidden': 'true' }
+	});
 	render_pill_icon(icon_el, icon);
-	pill.appendChild(icon_el);
 
-	const text = document.createElement('span');
-	text.className = 'due-pill-label';
+	const text = pill.createEl('span', { cls: 'due-pill-label' });
 	text.setText(label);
-	pill.appendChild(text);
 
 	if (title) {
 		setTooltip(pill, title, { placement: 'top' });

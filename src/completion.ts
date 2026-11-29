@@ -1,11 +1,7 @@
 import { MarkdownView, TFile } from 'obsidian';
 import type { Editor, MarkdownFileInfo, TAbstractFile } from 'obsidian';
 
-import {
-	TASK_LINE_REGEX,
-	split_lines,
-	task_text
-} from './note_utils';
+import { split_lines } from './note_utils';
 import {
 	mark_completed,
 	unmark_completed
@@ -13,11 +9,26 @@ import {
 import type Obligator from './main';
 import type { CompletionOptions } from './types';
 
-// The checkbox state character of a task line, lowercased, or null when the
-// line is not a task.
+// Unlike the strict TASK_LINE_REGEX used elsewhere, this also recognises an
+// in-progress checkbox such as `- []`. Treating that state as unfinished lets
+// completion annotations see `- [ ]` -> `- []` -> `- [x]` as a single logical
+// completion when the checkbox is typed by hand instead of replaced with Vim's
+// `r` motion.
+const LOOSE_TASK_LINE_REGEX = /^(\s*[-*+]\s+)\[([^\]]*)\]/;
+
+// The checkbox state of a task line, lowercased, or null when the line is not
+// a task. An empty `[]` state is returned as "".
 function checkbox_state(line: string): string | null {
-	const match = TASK_LINE_REGEX.exec(line);
+	const match = LOOSE_TASK_LINE_REGEX.exec(line);
 	return match ? match[2].toLowerCase() : null;
+}
+
+// Task identity for completion detection. The text may be empty, so "" is a
+// valid identity; null means the line is not a task at all.
+function task_identity(line: string): string | null {
+	const match = LOOSE_TASK_LINE_REGEX.exec(line);
+	if (!match) return null;
+	return line.slice(match[0].length).replace(/\s+/g, " ").trim();
 }
 
 function is_completed(state: string | null): boolean {
@@ -29,7 +40,7 @@ function is_completed(state: string | null): boolean {
 // Lines are compared by their task text as well as their position, so a line
 // that merely shifted (because something above it was added or removed) is not
 // mistaken for a completed one.
-function annotate_changes(
+export function annotate_changes(
 	old_lines: string[],
 	new_lines: string[],
 	completed_at: Date,
@@ -44,8 +55,8 @@ function annotate_changes(
 		const after = new_lines[i];
 		if (typeof before !== 'string' || typeof after !== 'string') continue;
 
-		const identity = task_text(before);
-		if (identity === null || identity !== task_text(after)) continue;
+		const identity = task_identity(before);
+		if (identity === null || identity !== task_identity(after)) continue;
 
 		const was_completed = is_completed(checkbox_state(before));
 		const now_completed = is_completed(checkbox_state(after));
@@ -102,7 +113,7 @@ export function register_completion_annotations(plugin: Obligator): void {
 		try {
 			const content = await plugin.app.vault.read(file);
 			snapshots.set(file.path, split_lines(content).lines);
-		} catch (e) {
+		} catch {
 			// The file may have been removed while we were reading it.
 		}
 	};
@@ -184,7 +195,7 @@ export function register_completion_annotations(plugin: Obligator): void {
 		let content: string;
 		try {
 			content = await plugin.app.vault.read(file);
-		} catch (e) {
+		} catch {
 			return;
 		}
 

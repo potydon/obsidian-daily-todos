@@ -22,8 +22,10 @@ import type {
 // "!10:00@10:30" and "!12:00-15:00@14:00". To-dos without any due token get
 // the completion date twice ("!12/12/26@12/12/26").
 //
-// The look-behind/look-ahead keep the token out of words and away from other
-// exclamation marks, so "wow!today" and "!15:30:00" are handled predictably.
+// The leading group and look-ahead keep the token out of words and away from
+// other exclamation marks, so "wow!today" and "!15:30:00" are handled
+// predictably. A capturing prefix is used instead of a look-behind because
+// look-behinds are unsupported on iOS before 16.4.
 const DATE_SOURCE = '(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}'
 	+ '|\\d{1,2}[-/]\\d{1,2}[-/]\\d{4}'
 	+ '|\\d{1,2}[-/]\\d{1,2}[-/]\\d{2})';
@@ -33,7 +35,7 @@ const TIME_COMPLETION_SOURCE = '(?:@\\d{1,2}:\\d{2}(?::\\d{2})?)?';
 const ALIAS_SOURCE = '(?:upcoming|today|tomorrow|yesterday)';
 
 const TOKEN_SOURCE =
-	'(?<![\\w!])!((?:' + ALIAS_SOURCE + COMPLETION_SOURCE
+	'(^|[^\\w!])!((?:' + ALIAS_SOURCE + COMPLETION_SOURCE
 	+ '|' + DATE_SOURCE + COMPLETION_SOURCE
 	+ '|@' + DATE_SOURCE
 	+ '|@' + TIME_SOURCE
@@ -147,9 +149,12 @@ export function find_due_tokens(text: string): DueToken[] {
 	const tokens: DueToken[] = [];
 	const pattern = new RegExp(TOKEN_SOURCE, 'gi');
 	for (const match of text.matchAll(pattern)) {
-		const raw = match[0];
-		const value = match[1];
-		const index = match.index!;
+		// Group 1 is the prefix which replaced the look-behind; it is part of
+		// the match but not part of the token's text or offsets.
+		const prefix = match[1];
+		const raw = match[0].slice(prefix.length);
+		const value = match[2];
+		const index = match.index + prefix.length;
 		const at = value.indexOf('@');
 		const head = at === -1 ? value : value.slice(0, at);
 		const completed_value = at === -1 ? null : value.slice(at + 1);

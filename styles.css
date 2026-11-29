@@ -103,7 +103,7 @@
 .habit-streak[data-streak="0"] .habit-streak-icon .svg-icon,
 .habit-streak.is-zero .habit-streak-icon svg,
 .habit-streak.is-zero .habit-streak-icon .svg-icon {
-	fill: none !important;
+	fill: none;
 	stroke: var(--habit-streak-flame-color);
 	stroke-width: 2;
 }

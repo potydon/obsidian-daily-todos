@@ -134,24 +134,41 @@ function schedule_past(plugin: Obligator, file: TFile, name: string): void {
 	const key = cache_key(file, name);
 	if (PENDING.has(key)) return;
 	PENDING.add(key);
-	get_past(plugin, file, name)
+	void get_past(plugin, file, name)
 		.then(() => refresh_live_preview_streaks())
 		.finally(() => PENDING.delete(key));
 }
 
-const FLAME_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon lucide-flame"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`;
-
+// Built with createSvg instead of an innerHTML string so no markup is ever
+// parsed as HTML.
 function render_flame_icon(container: HTMLElement): void {
 	if (typeof setIcon === 'function') {
 		try {
 			setIcon(container, 'flame');
-		} catch (e) {
+		} catch {
 			// fallback below
 		}
 	}
-	if (!container.querySelector('svg')) {
-		container.innerHTML = FLAME_ICON_SVG;
-	}
+	if (container.querySelector('svg')) return;
+	const svg = container.createSvg('svg', {
+		cls: 'svg-icon lucide-flame',
+		attr: {
+			xmlns: 'http://www.w3.org/2000/svg',
+			viewBox: '0 0 24 24',
+			width: 24,
+			height: 24,
+			fill: 'none',
+			stroke: 'currentColor',
+			'stroke-width': 2,
+			'stroke-linecap': 'round',
+			'stroke-linejoin': 'round'
+		}
+	});
+	svg.createSvg('path', {
+		attr: {
+			d: 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z'
+		}
+	});
 }
 
 function badge_label(streak: number): string {
@@ -171,17 +188,15 @@ function streak_tier(streak: number): "0" | "30" | "90" | "365" | "1000" {
 function apply_badge(badge: HTMLElement, streak: number, checked: boolean): void {
 	let icon = badge.querySelector<HTMLElement>('.habit-streak-icon');
 	if (!icon) {
-		icon = document.createElement('span');
-		icon.className = 'habit-streak-icon';
-		icon.setAttribute('aria-hidden', 'true');
+		icon = badge.createEl('span', {
+			cls: 'habit-streak-icon',
+			attr: { 'aria-hidden': 'true' }
+		});
 		render_flame_icon(icon);
-		badge.appendChild(icon);
 	}
 	let count = badge.querySelector<HTMLElement>('.habit-streak-count');
 	if (!count) {
-		count = document.createElement('span');
-		count.className = 'habit-streak-count';
-		badge.appendChild(count);
+		count = badge.createEl('span', { cls: 'habit-streak-count' });
 	}
 	count.textContent = String(streak);
 
@@ -196,8 +211,7 @@ function apply_badge(badge: HTMLElement, streak: number, checked: boolean): void
 }
 
 function make_badge(streak: number, checked: boolean): HTMLElement {
-	const badge = document.createElement('span');
-	badge.className = 'habit-streak';
+	const badge = createEl('span', { cls: 'habit-streak' });
 	apply_badge(badge, streak, checked);
 	return badge;
 }
@@ -238,10 +252,13 @@ function own_streak_occurrences(li: HTMLElement): StreakOccurrence[] {
 				HABIT_TAG_REGEX_GLOBAL.lastIndex = 0;
 				let match: RegExpExecArray | null;
 				while ((match = HABIT_TAG_REGEX_GLOBAL.exec(text)) !== null) {
+					// Group 1 is the prefix that replaced the look-behind; it is
+					// not part of the tag itself.
+					const prefix = match[1];
 					occurrences.push({
 						node: text_node,
-						index: match.index,
-						length: match[0].length
+						index: match.index + prefix.length,
+						length: match[0].length - prefix.length
 					});
 				}
 			}
@@ -374,7 +391,7 @@ function register_reading_view_streaks(plugin: Obligator): void {
 			// has written the new state back to the item; the timer is a fallback
 			// for platforms that only touch the input itself.
 			const refresh = (): void => update_badge(badge, streak(), checked());
-			const schedule = (): number => setTimeout(refresh, 0);
+			const schedule = (): number => window.setTimeout(refresh, 0);
 			let observer: MutationObserver | null = null;
 			if (typeof MutationObserver === 'function') {
 				observer = new MutationObserver(refresh);
@@ -505,8 +522,9 @@ function register_live_preview_streaks(plugin: Obligator): void {
 			let first = true;
 			let match: RegExpExecArray | null;
 			while ((match = HABIT_TAG_REGEX_GLOBAL.exec(text)) !== null) {
-				const from = line.from + match.index;
-				const to = from + match[0].length;
+				const prefix = match[1];
+				const from = line.from + match.index + prefix.length;
+				const to = from + match[0].length - prefix.length;
 				// Keep the tag visible while the selection is on it so it can be
 				// edited; otherwise the pill takes its place.
 				if (selection_reveals_tag(this.view.state, from, to)) continue;
